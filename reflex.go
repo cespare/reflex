@@ -211,10 +211,18 @@ func (r *Reflex) terminate() {
 	r.mu.Lock()
 	r.killed = true
 	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		r.running = false
+		r.mu.Unlock()
+	}()
+
 	// Write ascii 3 (what you get from ^C) to the controlling pty.
 	// (This won't do anything if the process already died as the write will
 	// simply fail.)
-	r.tty.Write([]byte{3})
+	if r.tty != nil {
+		r.tty.Write([]byte{3})
+	}
 
 	timer := time.NewTimer(r.timeout)
 	sig := syscall.SIGINT
@@ -223,6 +231,9 @@ func (r *Reflex) terminate() {
 		case <-r.done:
 			return
 		case <-timer.C:
+			if r.cmd == nil || r.cmd.Process == nil {
+				return
+			}
 			if sig == syscall.SIGINT {
 				infoPrintln(r.id, "Sending SIGINT signal...")
 			} else {
@@ -261,7 +272,6 @@ var seqCommands = &sync.Mutex{}
 func (r *Reflex) runCommand(name string, stdout chan<- OutMsg) {
 	command := replaceSubSymbol(r.command, r.subSymbol, name)
 	cmd := exec.Command(command[0], command[1:]...)
-	r.cmd = cmd
 
 	if flagSequential {
 		seqCommands.Lock()
@@ -270,8 +280,17 @@ func (r *Reflex) runCommand(name string, stdout chan<- OutMsg) {
 	tty, err := pty.Start(cmd)
 	if err != nil {
 		infoPrintln(r.id, err)
+		// A failed start must not leave running=true with a cmd that has no
+		// Process — the next terminate() would nil-deref (issue #105).
+		r.mu.Lock()
+		r.running = false
+		r.mu.Unlock()
+		if flagSequential {
+			seqCommands.Unlock()
+		}
 		return
 	}
+	r.cmd = cmd
 	r.tty = tty
 
 	// Handle pty size.
