@@ -87,3 +87,38 @@ func TestReadConfigsBad(t *testing.T) {
 		}
 	}
 }
+
+func TestReadConfigsDecoration(t *testing.T) {
+	configs, err := readConfigsFromReader(strings.NewReader("--decoration=none echo hi\n"), "test input")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := configs[0].decoration; got != "none" {
+		t.Errorf("decoration = %q, want %q", got, "none")
+	}
+}
+
+func TestConfiguredDecoration(t *testing.T) {
+	tests := []struct {
+		name    string
+		configs []*Config
+		want    string
+		wantErr bool
+	}{
+		{name: "default", configs: []*Config{{}}, want: "plain"},
+		{name: "configured", configs: []*Config{{decoration: "none"}, {}}, want: "none"},
+		{name: "same value", configs: []*Config{{decoration: "fancy"}, {decoration: "fancy"}}, want: "fancy"},
+		{name: "conflict", configs: []*Config{{decoration: "none"}, {decoration: "fancy"}}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := configuredDecoration(tt.configs)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("configuredDecoration() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err == nil && got != tt.want {
+				t.Errorf("configuredDecoration() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

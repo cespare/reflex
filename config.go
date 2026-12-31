@@ -25,6 +25,7 @@ type Config struct {
 	onlyFiles       bool
 	onlyDirs        bool
 	allFiles        bool
+	decoration      string
 }
 
 func (c *Config) registerFlags(f *flag.FlagSet) {
@@ -118,6 +119,8 @@ parseFile:
 		flags := flag.NewFlagSet("", flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
 		c.registerFlags(flags)
+		flags.StringVar(&c.decoration, "decoration", "", `
+            How to decorate command output. Choices: none, plain, fancy.`)
 		if err := flags.Parse(parts); err != nil {
 			return nil, fmt.Errorf(errorf, err)
 		}
