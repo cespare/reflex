@@ -155,6 +155,23 @@ func main() {
 		if len(configs) == 0 {
 			log.Fatal("No configurations found")
 		}
+		if !flagWasSet("decoration") {
+			configured, err := configuredDecoration(configs)
+			if err != nil {
+				log.Fatal(err)
+			}
+			flagDecoration = configured
+		}
+		switch strings.ToLower(flagDecoration) {
+		case "none":
+			decoration = DecorationNone
+		case "plain":
+			decoration = DecorationPlain
+		case "fancy":
+			decoration = DecorationFancy
+		default:
+			log.Fatalf("Invalid decoration %s. Choices: none, plain, fancy.", flagDecoration)
+		}
 	}
 
 	for _, config := range configs {
@@ -200,6 +217,33 @@ func main() {
 	}
 
 	log.Fatal(<-done)
+}
+
+func flagWasSet(name string) bool {
+	set := false
+	globalFlags.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			set = true
+		}
+	})
+	return set
+}
+
+func configuredDecoration(configs []*Config) (string, error) {
+	configured := ""
+	for _, config := range configs {
+		if config.decoration == "" {
+			continue
+		}
+		if configured != "" && configured != config.decoration {
+			return "", fmt.Errorf("conflicting --decoration values in config file")
+		}
+		configured = config.decoration
+	}
+	if configured == "" {
+		return "plain", nil
+	}
+	return configured, nil
 }
 
 func broadcast(outs []chan string, in <-chan string) {
